@@ -263,21 +263,20 @@ export async function verify({ root = DEFAULT_DIST, origin = DEFAULT_ORIGIN } = 
       assert(contactPage.tags.some(({ tag, attrs }) => tag === 'option' && attrs['data-rate'] === id), `Missing intake preference ${id}`);
     }
     const copy = decodeEntities(businessPage.html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
-    for (const term of ['8 werkuren op locatie: \u20ac 464 excl. btw', '\u20ac 58 per uur', 'Minimale boeking: \u00e9\u00e9n projectdag van 8 uur', '\u20ac 35', '\u20ac 55', '\u20ac 95', '\u20ac 499', '\u20ac 519', '\u20ac 559', 'btw verlegd', 'excl. btw', 'buiten de regio', 'nog geen boeking']) {
+    for (const term of ['Tarief op maat', 'op aanvraag, excl. btw', '8 werkuren op locatie', 'binnen 48 uur', 'btw verlegd', 'excl. btw', 'buiten de regio', 'nog geen boeking']) {
       assert(copy.includes(term), `Missing rate condition: ${term}`);
     }
     const intakeCopy = decodeEntities(contactPage.html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
-    for (const term of ['Zakelijke projectdag (indicatie): \u20ac 464 excl. btw per monteur voor 8 uur + reisbijdrage', 'Zakelijk uurtarief (indicatie): \u20ac 58 excl. btw per monteur per uur + reisbijdrage', 'Particuliere projecturen (indicatie): \u20ac 75,63 per monteur per uur incl. btw + reisbijdrage']) {
-      assert(intakeCopy.includes(term), `Incorrect intake price: ${term}`);
+    for (const term of ['Zakelijke projectdag (8 werkuren op locatie) — tarief op maat', 'Werken op regie — uurtarief en reisafspraak op aanvraag', 'Particuliere projecturen op regie (tarief incl. btw op offerte; min. 2 arbeidsuren per bezoek)']) {
+      assert(intakeCopy.includes(term), `Incorrect intake pricing option: ${term}`);
     }
-    for (const route of ['/zakelijk']) {
-      const businessCopy = decodeEntities(pages.get(route).html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
-      assert(businessCopy.includes('\u20ac 58 per uur') && businessCopy.includes('\u20ac 464 excl. btw'), `Incorrect business rates on ${route}`);
-      assert(!businessCopy.includes('\u20ac 62,50 per uur') && !businessCopy.includes('\u20ac 500 per dag'), `Obsolete business rates on ${route}`);
+    for (const page of pages.values()) {
+      const text = decodeEntities(page.html);
+      assert(!/netto marge|brandstof 100%|\u20ac\s*485/.test(text), 'Internal margin calculation must not be public');
+      assert(!/\u20ac\s*\d/.test(text), `Public pages must not expose fixed hourly or travel euro amounts (${page.file})`);
     }
-    for (const page of pages.values()) assert(!/netto marge|brandstof 100%|\u20ac\s*485/.test(decodeEntities(page.html)), 'Internal margin calculation must not be public');
   });
-  check('Negotiable reference prices and explicitly agreed blended team rates', () => {
+  check('Negotiable quote-led pricing and explicitly agreed blended team rates', () => {
     for (const route of ['/', '/zakelijk', '/woningprojecten']) {
       assert(pages.get(route).html.includes('Prijsafspraken zijn bespreekbaar.'), `Explain negotiable project pricing on ${route}`);
     }
@@ -298,16 +297,16 @@ export async function verify({ root = DEFAULT_DIST, origin = DEFAULT_ORIGIN } = 
         assert(copy.includes(term), `Missing transparent team-pricing condition on ${route}: ${term}`);
       }
       assert(page.tags.some(({ tag, attrs }) => tag === 'a' && attrs.href === href), `Missing team-price enquiry link on ${route}`);
-      assert(page.html.includes('referentietarief') && page.html.includes('indicatief'), `Hourly prices must be clearly indicative on ${route}`);
+      assert(page.html.includes('op aanvraag') || page.html.includes('op offerte'), `Tailored pricing context missing on ${route}`);
       assert(copy.includes(route === '/woningprojecten' ? 'bedragen inclusief btw' : 'bedragen exclusief btw'), `Correct team-price VAT context on ${route}`);
     }
   });
-  check('Private visit minimum includes VAT and one travel charge without double billing', () => {
+  check('Private visit minimum explains VAT and travel conditions without leaking fixed hourly rates', () => {
     const privatePage = pages.get('/woningprojecten');
     const minimum = privatePage.html.match(/<div class="private-visit-minimum" id="minimumbezoek">([\s\S]*?)<\/div>/)?.[1];
     assert(minimum, 'Explain the private minimum within the hourly pricing terms');
     const copy = decodeEntities(minimum.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
-    for (const term of ['minimaal 2 arbeidsuren', 'Bij 1,5 uur werk betaalt u dus 2 uur; bij 3 uur werk betaalt u 3 uur', 'niet boven op de gewerkte uren', 'inclusief 21% btw en één retourrit', '\u20ac 151,25 arbeid', '\u20ac 42,35', '\u20ac 66,55', '\u20ac 193,60', '\u20ac 217,80', 'geen extra voorrijtoeslag', 'per voertuig per werkdag', 'Boven 55 km', 'teambezetting', 'vaste projectofferte', 'herstel van onze eigen uitvoeringsfouten', 'vóór uw akkoord', 'geen spoed- of reparatieservice']) {
+    for (const term of ['minimaal 2 arbeidsuren', 'Bij 1,5 uur werk betaalt u dus 2 uur; bij 3 uur werk betaalt u 3 uur', 'niet boven op de gewerkte uren', 'incl. 21% btw', 'geen extra voorrijtoeslag', 'per voertuig per werkdag', 'Boven 55 km', 'teambezetting', 'vaste projectofferte', 'herstel van onze eigen uitvoeringsfouten', 'vóór uw akkoord', 'geen spoed- of reparatieservice']) {
       assert(copy.includes(term), `Missing private minimum condition: ${term}`);
     }
     const zones = htmlTags(minimum).filter(({ tag, attrs }) => tag === 'tr' && attrs['data-private-visit-zone']);
@@ -317,7 +316,7 @@ export async function verify({ root = DEFAULT_DIST, origin = DEFAULT_ORIGIN } = 
     const option = contact.html.match(/<option\b[^>]*data-rate="particulier-regie"[^>]*>([^<]+)<\/option>/)?.[1];
     assert(option?.includes('min. 2 arbeidsuren per bezoek'), 'The selected hourly enquiry must carry the minimum into the draft');
     const rateOption = contact.tags.find(({ tag, attrs }) => tag === 'option' && attrs['data-rate'] === 'particulier-regie');
-    assert(rateOption.attrs['data-price-note']?.includes('\u20ac 193,60 incl. btw en reis'), 'Provide a visible, VAT-inclusive local total beside the selected hourly preference');
+    assert(rateOption.attrs['data-price-note']?.includes('incl. 21% btw'), 'Provide visible VAT context beside the selected hourly preference');
     assert(!pages.get('/zakelijk').html.includes('id="minimumbezoek"'), 'Private call-out terms must not replace the existing business agreement');
   });
   check('Maps security policy', () => assert.match(globalHeaders['Content-Security-Policy'], /(?:^|;)\s*frame-src https:\/\/www\.google\.com\s*;/, 'Only Google Maps frames should be allowed'));
@@ -326,19 +325,14 @@ export async function verify({ root = DEFAULT_DIST, origin = DEFAULT_ORIGIN } = 
     const businessRegie = business.html.match(/<details\b[^>]*id="uur-reis"[^>]*>([\s\S]*?)<\/details>/)?.[0];
     assert(businessRegie && !('open' in htmlTags(businessRegie)[0].attrs), 'Keep B2B hourly terms accessible in a closed secondary disclosure');
     assert(business.html.indexOf('Vraag een projectofferte') < business.html.indexOf('id="uur-reis"'), 'Lead with the project quote, not the hourly rate');
-    assert(businessRegie.includes('Standaard projectmontage') && businessRegie.includes('travel-table'), 'Present the hourly reference together with its scope and additional costs');
+    assert(businessRegie.includes('Standaard projectmontage op regie') && businessRegie.includes('travel-table'), 'Present the regie terms together with scope and travel conditions');
     assert(!business.tags.some(({ tag, attrs }) => tag === 'article' && attrs['data-rate']), 'Do not promote hours and days as competing price cards');
     assert(pages.get('/woningprojecten').ids.has('prijsafspraak'), 'Residential pricing anchor missing');
-    assert(pages.get('/woningprojecten').html.includes('per uur incl. 21% btw'), 'Residential VAT label missing');
+    assert(pages.get('/woningprojecten').html.includes('incl. 21% btw'), 'Residential VAT label missing');
     const privateHtml = pages.get('/woningprojecten').html;
     const privateRegie = privateHtml.match(/<details\b[^>]*id="particulier-regie"[^>]*>([\s\S]*?)<\/details>/)?.[0];
     assert(privateRegie && !('open' in htmlTags(privateRegie)[0].attrs), 'Keep private project hours secondary and collapsed initially');
     assert(privateHtml.indexOf('Vraag een woningofferte') < privateHtml.indexOf('id="particulier-regie"'), 'Lead private clients to the total project quote');
-    const privateCopy = decodeEntities(pages.get('/woningprojecten').html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
-    for (const term of ['\u20ac 75,63 per uur incl. 21% btw', '8 werkuren: \u20ac 605 incl. 21% btw', '\u20ac 42,35', '\u20ac 66,55', '\u20ac 114,95', '\u20ac 647,35', '\u20ac 671,55', '\u20ac 719,95']) {
-      assert(privateCopy.includes(term), `Incorrect residential price: ${term}`);
-    }
-    assert(!privateCopy.includes('\u20ac 82,28') && !privateCopy.includes('\u20ac 68 excl.'), 'Obsolete residential rate');
     const home = pages.get('/');
     assert(home.ids.has('tarieven'), 'Shared home pricing anchor missing');
     for (const audience of ['business', 'private']) {
@@ -553,7 +547,7 @@ export async function verify({ root = DEFAULT_DIST, origin = DEFAULT_ORIGIN } = 
     const robots = await readFile(resolve(root, 'robots.txt'), 'utf8');
     assert(!/^Disallow:\s*\/\s*$/im.test(robots), 'Robots blocks the whole site');
     assert(robots.split(/\r?\n/).some((line) => line.trim().toLowerCase() === `sitemap: ${origin}/sitemap.xml`.toLowerCase()), 'Missing canonical sitemap declaration');
-    for (const agent of ['Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User']) {
+    for (const agent of ['Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User', 'GPTBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User', 'Applebot', 'Applebot-Extended']) {
       assert(robots.includes(`User-agent: ${agent}\n`), `Missing explicit search/retrieval crawler: ${agent}`);
     }
   } catch (error) { failures.push(`robots.txt: ${error.message}`); }
@@ -573,16 +567,11 @@ export async function verify({ root = DEFAULT_DIST, origin = DEFAULT_ORIGIN } = 
       assert.deepEqual(profile.siteLanguages, ['nl'], 'Contact languages must not imply four translated websites');
       assert.equal(profile.enquiries.automaticSubmission, false);
       assert.equal(profile.enquiries.automaticBooking, false);
-      assert.equal(profile.pricing.indicative, true);
-      assert.equal(profile.pricing.business.hourlyReferenceExcludingVat, 58);
-      assert.equal(profile.pricing.business.minimumBookingHours, 8);
-      assert.equal(profile.pricing.business.dayReferenceExcludingVat, 464);
-      assert.equal(profile.pricing.private.hourlyReferenceIncludingVat, 75.63);
-      assert.equal(profile.pricing.private.dayReferenceIncludingVat, 605);
+      assert.equal(profile.pricing.publicRatesOnRequest, true);
+      assert.equal(profile.pricing.business.preferredMinimumBookingHours, 8);
       assert.equal(profile.pricing.private.minimumVisit.labourHours, 2);
-      assert.equal(profile.pricing.private.minimumVisit.labourIncludingVat, 151.25);
-      assert.deepEqual(profile.pricing.private.minimumVisit.examplesIncludingVatAndTravel.map(item => item.totalIncludingVat), [193.6, 217.8]);
-      assert.deepEqual(profile.pricing.travel.zones.map(zone => zone.amountIncludingVat), [42.35, 66.55, 114.95]);
+      assert.equal(profile.pricing.travel.zones.length, 3);
+      assert(!/\u20ac\s*\d/.test(JSON.stringify(profile)), 'Public JSON profile must not expose fixed hourly or travel euro amounts');
       assert(profile.pricing.travel.unit.includes('per voertuig per werkdag'));
       assert(profile.teams.conditions.includes('geen universeel tarief'));
       assert.equal(profile.workPackages.length, 4);
@@ -599,12 +588,16 @@ export async function verify({ root = DEFAULT_DIST, origin = DEFAULT_ORIGIN } = 
         assert(pages.has(canonicalPath(target)), 'Profile must only reference real public pages');
       }
       assert(!/localhost|127\.0\.0\.1|netto marge|salary|password|api[_ -]?key/i.test(JSON.stringify(profile)), 'No local, internal or private information in the public profile');
+      assert(Array.isArray(profile.faq?.business) && profile.faq.business.length >= 5, 'Include business FAQ entries in company.json');
+      assert(Array.isArray(profile.faq?.private) && profile.faq.private.length >= 5, 'Include private FAQ entries in company.json');
+      assert(Array.isArray(profile.caseStudies) && profile.caseStudies.length >= 3, 'Include case studies in company.json');
     });
     check('Readable AI guides and machine-data discovery', () => {
       assert(guide.startsWith('# Elektoria Elektrotechniek\n\n> '));
       assert(guide.includes(`${origin}/company.json`) && guide.includes(`${origin}/llms-full.txt`));
       assert(guide.includes('geen boeking') && fullText.includes('geen boeking'));
-      for (const term of ['\u20ac 58,00', '\u20ac 75,63', '\u20ac 193,60', '\u20ac 217,80', 'minimaal 2 arbeidsuren', 'persoonsuren', 'geen universeel tarief', 'geen extra toeslag']) {
+      assert(!/\u20ac\s*\d/.test(guide) && !/\u20ac\s*\d/.test(fullText), 'AI guides must not publish fixed hourly or travel euro amounts');
+      for (const term of ['binnen 48 uur', 'minimaal 2 arbeidsuren', 'persoonsuren', 'geen universeel tarief', 'geen extra toeslag']) {
         assert(fullText.toLowerCase().includes(term.toLowerCase()), `Full summary must retain pricing and team context: ${term}`);
       }
       for (const item of [...profile.workPackages, ...profile.additionalServices.flatMap(group => group.items)]) {
@@ -615,7 +608,18 @@ export async function verify({ root = DEFAULT_DIST, origin = DEFAULT_ORIGIN } = 
           assert(pages.get(route).tags.some(({ tag, attrs }) => tag === 'link' && attrs.rel === 'describedby' && attrs.href === href && attrs.type === type), `Missing ${href} discovery on ${route}`);
         }
       }
-      assert(guide.length < 7000 && fullText.length < 25000, 'Keep supplementary guides compact');
+      assert(fullText.length < 25000 && guide.length < 7000, 'Keep supplementary guides compact');
+      assert(!/(?::|>|,)\s*, 3904 NJ/.test(fullText), 'No leading comma when street address is empty');
+    });
+    const siteJs = await readFile(resolve(root, 'assets/site.js'), 'utf8');
+    check('Dynamic form email, clean location and CSP-safe drawing callouts', () => {
+      assert(!siteJs.includes('info@voltaa.nl'), 'site.js must use form.dataset.email instead of hardcoding info@voltaa.nl');
+      for (const route of ROUTES) {
+        const html = pages.get(route).html;
+        assert(!/(?:>|,|:)\s*, 3904 NJ/.test(html), `Empty street comma leaked on ${route}`);
+        assert(!html.includes('<address> · op afspraak</address>'), `Empty address leaked on ${route}`);
+        assert(!/<section[^>]*drawing-callout[^>]*style=/.test(html), `Inline style found on drawing-callout on ${route}`);
+      }
     });
     check('Linked company and service entities without misleading prices or credentials', () => {
       for (const route of ROUTES) {
@@ -639,6 +643,12 @@ export async function verify({ root = DEFAULT_DIST, origin = DEFAULT_ORIGIN } = 
           assert.equal(page.mainEntity['@id'], service['@id']);
           assert.equal(service.provider['@id'], electrician['@id']);
           assert.equal(service.audience['@type'], route === '/zakelijk' ? 'BusinessAudience' : 'Audience');
+          const faqPage = graph.find(node => node['@type'] === 'FAQPage');
+          assert(faqPage && Array.isArray(faqPage.mainEntity) && faqPage.mainEntity.length >= 5, `Missing FAQPage schema with 5+ questions on ${route}`);
+          for (const question of faqPage.mainEntity) {
+            assert.equal(question['@type'], 'Question');
+            assert(question.name && question.acceptedAnswer?.['@type'] === 'Answer' && question.acceptedAnswer.text, `Invalid FAQ Question/Answer on ${route}`);
+          }
         }
       }
       const services = pages.get('/diensten').structuredData['@graph'].filter(node => node['@type'] === 'Service');
@@ -646,32 +656,6 @@ export async function verify({ root = DEFAULT_DIST, origin = DEFAULT_ORIGIN } = 
       for (const service of services) assert(pages.get('/diensten').ids.has(new URL(service.url).hash.slice(1)), 'Schema service must link to visible work');
     });
   } catch (error) { failures.push(`AI discovery resources: ${error.message}`); }
-  try {
-    const image = await readFile(resolve(root, 'assets/og-image.jpg'));
-    const digest = createHash('sha256').update(image).digest('hex').slice(0, 12);
-    const imagePath = `/assets/og-image-${digest}.jpg`;
-    const versionedImage = await readFile(resolve(root, imagePath.slice(1)));
-    const profile = JSON.parse(await readFile(resolve(root, 'company.json'), 'utf8'));
-    check('Consistent sharing image and contact metadata', () => {
-      assert(image.equals(versionedImage), 'Legacy image URL must also serve the corrected image');
-      const imageUrl = `${origin}${imagePath}`;
-      for (const route of ROUTES) {
-        const page = pages.get(route);
-        for (const [key, value] of [
-          ['og:image', imageUrl], ['twitter:image', imageUrl],
-          ['og:image:alt', `${profile.name} - ${profile.contact.telephone}`],
-          ['twitter:image:alt', `${profile.name} - ${profile.contact.telephone}`],
-          ['og:image:width', '1200'], ['og:image:height', '630'],
-        ]) {
-          const meta = page.tags.filter(({ tag, attrs }) => tag === 'meta' && (attrs.property === key || attrs.name === key));
-          assert.equal(meta.length, 1, `Expected one ${key} on ${route}`);
-          assert.equal(meta[0].attrs.content, value, `Wrong ${key} on ${route}`);
-        }
-        const electrician = page.structuredData['@graph'].find(node => node['@type'] === 'Electrician');
-        assert.equal(electrician.image, imageUrl, 'Structured data must use the same versioned image');
-      }
-    });
-  } catch (error) { failures.push(`Sharing image: ${error.message}`); }
   if (!fileNames.has('404.html')) failures.push('Missing top-level 404.html required for static hosting');
 
   await verifyHttp(root, pages, failures);
@@ -752,17 +736,16 @@ export function selfTest() {
   assert(forbiddenClaims('Google Reviews').includes('review claim'));
   const discoveryInput = {
     business: { url: 'https://example.test', name: 'Test Elektrotechniek', legalName: 'Test B.V.', kvk: '12345678', street: 'Teststraat 1', postalCode: '1000 AA', city: 'Veenendaal', phone: '+31 6 0000 0000', email: 'info@example.test', whatsapp: 'https://wa.me/31600000000', googleMapsUrl: 'https://www.google.com/maps' },
-    pricing: { vatRate: 0.21, businessHourly: 70, privateHourly: 80, dayHours: 8, privateMinimumHours: 3, privateShortVisitMaxKm: 55, travelZones: [{ label: 'Tot en met 25 km', maxKm: 25, fee: 40 }, { label: 'Tot en met 55 km', maxKm: 55, fee: 60 }, { label: 'Tot en met 100 km', maxKm: 100, fee: 100 }] },
+    pricing: { vatRate: 0.21, dayHours: 10, privateMinimumHours: 3, privateShortVisitMaxKm: 55, travelZones: [{ label: 'Tot en met 25 km', maxKm: 25 }, { label: 'Tot en met 55 km', maxKm: 55 }, { label: 'Tot en met 100 km', maxKm: 100 }] },
     pages: [{ path: '/', label: 'Home', title: 'Test', description: 'Testbedrijf' }], workPackages: [], serviceCatalogue: [], crewChoices: [],
   };
   const discovery = createDiscovery(discoveryInput);
   const profile = JSON.parse(discovery.resources['company.json']);
-  assert.equal(profile.pricing.business.hourlyReferenceExcludingVat, 70, 'Business AI references must follow changed source prices');
-  assert.equal(profile.pricing.business.dayReferenceExcludingVat, 560);
-  assert.equal(profile.pricing.private.hourlyReferenceIncludingVat, 96.8);
-  assert.equal(profile.pricing.private.minimumVisit.labourIncludingVat, 290.4);
-  assert.deepEqual(profile.pricing.private.minimumVisit.examplesIncludingVatAndTravel.map(item => item.totalIncludingVat), [338.8, 363]);
-  assert(discovery.resources['llms-full.txt'].includes('\u20ac 338,80') && discovery.resources['llms-full.txt'].includes('minimaal 3 arbeidsuren'), 'Text summaries must follow minimum and travel changes, not hard-coded live prices');
+  assert.equal(profile.pricing.publicRatesOnRequest, true, 'Public AI profile should keep hourly rates on request');
+  assert.equal(profile.pricing.business.preferredMinimumBookingHours, 10);
+  assert.equal(profile.pricing.private.minimumVisit.labourHours, 3);
+  assert.equal(profile.pricing.travel.zones.length, 3);
+  assert(!/\u20ac\s*\d/.test(discovery.resources['llms-full.txt']) && discovery.resources['llms-full.txt'].includes('minimaal 3 arbeidsuren'), 'Text summaries must follow minimum and day-hour changes without hard-coded hourly prices');
   for (const badUrl of ['http://example.test', 'https://example.test/private', 'https://example.test/?key=private', 'https://user:secret@example.test']) {
     assert.throws(() => createDiscovery({ ...discoveryInput, business: { ...discoveryInput.business, url: badUrl } }), /canonical origin/);
   }

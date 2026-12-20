@@ -177,6 +177,113 @@ if (form) {
   const copyFallback = document.querySelector('#copy-fallback');
   const whatsappDraft = document.querySelector('#whatsapp-draft');
   const emailAddress = form.dataset.email;
+  const dropzoneBox = document.querySelector('#dropzone-box');
+  const fileInput = document.querySelector('#drawing-upload');
+  const fileList = document.querySelector('#file-list');
+  const attachedFiles = [];
+
+  function formatFileSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function renderFileList() {
+    if (!fileList) return;
+    if (attachedFiles.length === 0) {
+      fileList.hidden = true;
+      fileList.innerHTML = '';
+      return;
+    }
+    fileList.hidden = false;
+    fileList.innerHTML = '';
+    attachedFiles.forEach((file, index) => {
+      const li = document.createElement('li');
+      li.className = 'file-item';
+      const infoSpan = document.createElement('span');
+      infoSpan.className = 'file-item-info';
+      infoSpan.innerHTML = '<svg class="icon icon-file" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>';
+      const nameElem = document.createElement('strong');
+      nameElem.className = 'file-name';
+      nameElem.textContent = file.name;
+      infoSpan.appendChild(nameElem);
+      const sizeElem = document.createElement('span');
+      sizeElem.className = 'file-size';
+      sizeElem.textContent = ` (${formatFileSize(file.size)})`;
+      infoSpan.appendChild(sizeElem);
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'file-remove-btn';
+      removeBtn.setAttribute('aria-label', `Verwijder ${file.name}`);
+      removeBtn.innerHTML = '&times;';
+      removeBtn.addEventListener('click', () => {
+        attachedFiles.splice(index, 1);
+        renderFileList();
+        clearFeedback();
+      });
+      li.appendChild(infoSpan);
+      li.appendChild(removeBtn);
+      fileList.appendChild(li);
+    });
+  }
+
+  function addFiles(files) {
+    const maxFileSize = 25 * 1024 * 1024;
+    const allowedExtensions = ['.pdf', '.dwg', '.dxf', '.png', '.jpg', '.jpeg', '.webp'];
+    let warning = '';
+    for (const file of files) {
+      const ext = '.' + file.name.split('.').pop().toLowerCase();
+      if (!allowedExtensions.includes(ext)) {
+        warning = `Bestand '${file.name}' heeft een niet-ondersteund formaat. Toegestaan: PDF, DWG, DXF, PNG, JPG.`;
+        continue;
+      }
+      if (file.size > maxFileSize) {
+        warning = `Bestand '${file.name}' is groter dan 25 MB.`;
+        continue;
+      }
+      if (!attachedFiles.some(f => f.name === file.name && f.size === file.size)) {
+        attachedFiles.push(file);
+      }
+    }
+    renderFileList();
+    if (warning) {
+      showStatus(warning);
+    }
+    clearFeedback();
+  }
+
+  if (dropzoneBox && fileInput) {
+    dropzoneBox.addEventListener('click', () => fileInput.click());
+    dropzoneBox.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files) addFiles(fileInput.files);
+      fileInput.value = '';
+    });
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropzoneBox.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzoneBox.classList.add('is-dragover');
+      });
+    });
+    ['dragleave', 'dragend', 'drop'].forEach(eventName => {
+      dropzoneBox.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzoneBox.classList.remove('is-dragover');
+      });
+    });
+    dropzoneBox.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files) {
+        addFiles(e.dataTransfer.files);
+      }
+    });
+  }
   copyFallback.setAttribute('aria-describedby', status.id);
   status.setAttribute('aria-atomic', 'true');
   let statusTimer;
@@ -219,7 +326,7 @@ if (form) {
   const projectType = form.elements.namedItem('Projecttype');
   const projectChoices = new Map([
     ['zakelijk', [workPackage.value, projectType.value]],
-    ['particulier', ['Complete woninginstallatie / renovatie', 'Complete woningrenovatie of nieuwbouw']],
+    ['particulier', ['Complete woninginstallatie / renovatie', 'Complete woningrenovatie']],
   ]);
   let currentRoute;
   const routePicker = document.createElement('div');
@@ -249,6 +356,16 @@ if (form) {
     companyField.parentElement.classList.toggle('form-row--single', privateProject);
     priceDetailsLink.href = privateProject ? '/woningprojecten#prijsafspraak' : '/zakelijk#tarieven';
     priceDetailsLink.textContent = privateProject ? 'Bekijk particuliere prijs- en reisafspraken (incl. btw)' : 'Bekijk zakelijke prijs- en reisafspraken';
+    for (const option of projectType.options) {
+      const audience = option.dataset.audience;
+      const unavailable = audience && audience !== (privateProject ? 'private' : 'business');
+      option.disabled = Boolean(unavailable);
+      option.hidden = Boolean(unavailable);
+    }
+    if (projectType.selectedOptions[0]?.disabled) {
+      const firstAvailable = [...projectType.options].find((option) => !option.disabled);
+      if (firstAvailable) projectType.value = firstAvailable.value;
+    }
     for (const option of pricePreference.options) {
       const audience = option.dataset.audience;
       const unavailable = audience && audience !== (privateProject ? 'private' : 'business');
@@ -299,7 +416,23 @@ if (form) {
   function message() {
     const data = new FormData(form);
     const source = parameters.get('bron') || parameters.get('source') || parameters.get('utm_source') || '';
-    return ['Projectaanvraag voor Elektoria', '', `Opdrachtgever: ${clientType.selectedOptions[0].textContent}`, ...(source ? [`Bron: ${source}`] : []), ...fields.filter((field) => data.has(field)).map((field) => `${field}: ${String(data.get(field) ?? '').trim() || 'In overleg'}`), '', 'Tekeningen en bestek kan ik afzonderlijk toesturen.'].join('\r\n');
+    const lines = [
+      'Projectaanvraag voor Elektoria',
+      '',
+      `Opdrachtgever: ${clientType.selectedOptions[0].textContent}`,
+      ...(source ? [`Bron: ${source}`] : []),
+      ...fields.filter((field) => data.has(field)).map((field) => `${field}: ${String(data.get(field) ?? '').trim() || 'In overleg'}`),
+    ];
+    if (attachedFiles.length > 0) {
+      lines.push('', `Bijgevoegde documenten / werktekeningen (${attachedFiles.length}):`);
+      attachedFiles.forEach((file) => {
+        lines.push(`- ${file.name} (${formatFileSize(file.size)})`);
+      });
+      lines.push('Ik stuur deze bestanden direct mee via de geopende chat / e-mail.');
+    } else {
+      lines.push('', 'Tekeningen en bestek kan ik afzonderlijk toesturen.');
+    }
+    return lines.join('\r\n');
   }
   function showStatus(text) {
     clearTimeout(statusTimer);
@@ -329,11 +462,17 @@ if (form) {
       whatsappUrl.searchParams.set('text', text);
       whatsappDraft.href = whatsappUrl.href;
       whatsappDraft.hidden = false;
-      showStatus('Uw bericht staat klaar. Open WhatsApp met de knop hieronder, controleer de gegevens en verstuur het bericht. Uw aanvraag is nog niet verzonden.');
+      const fileNotice = attachedFiles.length > 0
+        ? ` met vermelding van uw ${attachedFiles.length === 1 ? 'document' : attachedFiles.length + ' documenten'}. Open WhatsApp met de knop hieronder; sleep uw bestand(en) direct in het geopende WhatsApp-gesprek met Maksym.`
+        : '. Open WhatsApp met de knop hieronder, controleer de gegevens en verstuur het bericht.';
+      showStatus(`Uw bericht staat klaar${fileNotice} Uw aanvraag is nog niet verzonden.`);
       whatsappDraft.focus();
       return;
     }
-    showStatus('Uw aanvraag is nog niet verzonden. Verstuur de voorbereide e-mail zelf. Opent er geen e-mail of ontbreken er gegevens? Kopieer de volledige projectgegevens hieronder en mail ze naar info@voltaa.nl.');
+    const emailNotice = attachedFiles.length > 0
+      ? ` met vermelding van uw ${attachedFiles.length === 1 ? 'document' : attachedFiles.length + ' documenten'}. Voeg uw bestand(en) als bijlage toe in uw e-mailprogramma voordat u verzendt.`
+      : '. Verstuur de voorbereide e-mail zelf.';
+    showStatus(`Uw aanvraag is nog niet verzonden${emailNotice} Opent er geen e-mail of ontbreken er gegevens? Kopieer de volledige projectgegevens hieronder en mail ze naar ${emailAddress}.`);
     window.location.href = href;
   });
   document.querySelector('#copy-project')?.addEventListener('click', async () => {
@@ -344,17 +483,44 @@ if (form) {
     try {
       await navigator.clipboard.writeText(text);
       if (revision !== feedbackRevision) return;
-      showStatus('Projectgegevens gekopieerd. U kunt ze mailen naar info@voltaa.nl. Er is nog geen aanvraag verzonden.');
+      const fileNotice = attachedFiles.length > 0
+        ? ` inclusief de documentenlijst (${attachedFiles.length === 1 ? '1 bestand' : attachedFiles.length + ' bestanden'}). U kunt ze met uw bijlagen mailen naar ${emailAddress}.`
+        : `. U kunt ze mailen naar ${emailAddress}.`;
+      showStatus(`Projectgegevens gekopieerd${fileNotice} Er is nog geen aanvraag verzonden.`);
     } catch {
       if (revision !== feedbackRevision) return;
       copyFallback.hidden = false;
       copyFallback.value = text;
       copyFallback.focus();
       copyFallback.select();
-      showStatus('Kopieer de geselecteerde projectgegevens en mail ze naar info@voltaa.nl.');
+      showStatus(`Kopieer de geselecteerde projectgegevens en mail ze naar ${emailAddress}.`);
     }
   });
   form.noValidate = true;
   actions.hidden = false;
   actions.querySelectorAll('button').forEach((button) => { button.disabled = false; });
 }
+
+document.querySelectorAll('[data-case-toggle]').forEach((caseContainer) => {
+  const buttons = caseContainer.querySelectorAll('.case-toggle-btn');
+  const figures = caseContainer.querySelectorAll('.case-figure');
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const view = btn.dataset.caseView;
+      buttons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+      figures.forEach((fig) => {
+        if (view === 'both') {
+          fig.hidden = false;
+        } else if (view === 'after') {
+          fig.hidden = !fig.classList.contains('case-view--after');
+        } else if (view === 'before') {
+          fig.hidden = !fig.classList.contains('case-view--before');
+        }
+      });
+    });
+  });
+});

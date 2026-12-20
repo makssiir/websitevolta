@@ -1,16 +1,12 @@
-const amountFormat = new Intl.NumberFormat('en-US', { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const money = value => Number(amountFormat.format(value));
-const euro = value => new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' }).format(value).replace(/\u00a0/g, ' ');
-
-export function createDiscovery({ business, pricing, pages, workPackages, serviceCatalogue, crewChoices, socialImagePath = '/assets/og-image.jpg' }) {
+export function createDiscovery({ business, pricing, pages, workPackages, serviceCatalogue, crewChoices, faqs = {}, caseSummaries = [] }) {
   const origin = new URL(business.url);
   if (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) {
     throw new Error('Discovery requires an HTTPS canonical origin without a path, query or credentials');
   }
   const base = origin.origin;
   const url = path => new URL(path, `${base}/`).href;
-  const gross = amount => money(amount * (1 + pricing.vatRate));
-  const areas = ['Veenendaal', 'Ede', 'Utrecht', 'Gelderland', 'Midden-Nederland'];
+  const areas = ['Veenendaal', 'Ede', 'Wageningen', 'Rhenen', 'Bennekom', 'Barneveld', 'Amersfoort', 'Zeist', 'Utrecht', 'Arnhem', 'Gelderland', 'Midden-Nederland'];
+  const formattedLocation = [business.street, `${business.postalCode} ${business.city}`].filter(Boolean).join(', ');
   const address = {
     '@type': 'PostalAddress',
     ...(business.street ? { streetAddress: business.street } : {}),
@@ -21,7 +17,7 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
   const contact = {
     preferredChannel: 'WhatsApp', whatsapp: business.whatsapp, email: business.email,
     telephone: business.phone, availableLanguages: ['nl', 'en', 'uk', 'ru'],
-    languageScope: 'Klantcontact via Maksym. Werktaal en begrijpelijke veiligheidsinstructies op locatie worden per project afgesproken.',
+    languageScope: 'Klantcontact, offertes, planning en tussentijdse wijzigingen verlopen via Maksym in het Nederlands, Engels, Oekraïens en Russisch. Op locatie werken monteurs vanaf goedgekeurde tekeningen en lichtplannen; niet iedere monteur spreekt vloeiend Nederlands of Engels, dus werktaal en veiligheidsinstructies worden per project vooraf afgesproken.',
     url: url('/contact'),
   };
   const packages = workPackages.map(item => ({
@@ -30,10 +26,9 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
   const services = serviceCatalogue.map(group => ({
     name: group.title, items: group.items.map(item => ({ name: item.title, id: item.id, url: url(`/diensten#${item.id}`) })),
   }));
-  const minimumLabour = pricing.privateHourly * pricing.privateMinimumHours;
   const travel = pricing.travelZones.map(zone => ({
     distance: zone.label, maximumOneWayRoadKm: zone.maxKm,
-    amountExcludingVat: zone.fee, amountIncludingVat: gross(zone.fee),
+    pricing: 'Op offerte vooraf bevestigd',
   }));
   const profile = {
     schemaVersion: 1,
@@ -41,7 +36,7 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
     name: business.name,
     legalName: business.legalName,
     kvk: business.kvk,
-    address: { ...(business.street ? { street: business.street } : {}), postalCode: business.postalCode, city: business.city, country: 'NL', visits: 'Alleen op afspraak' },
+    address: { street: business.street, postalCode: business.postalCode, city: business.city, country: 'NL', visits: 'Alleen op afspraak' },
     siteLanguages: ['nl'],
     contact,
     googleMaps: business.googleMapsUrl,
@@ -50,7 +45,26 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
       { type: 'business', description: 'Aannemers, installatiebedrijven, projectleiders en zakelijke gebouweigenaren.', url: url('/zakelijk') },
       { type: 'private', description: 'Particulieren met nieuwbouw, complete woninginstallaties of grote renovaties.', url: url('/woningprojecten') },
     ],
-    excludedRequests: ['Losse kleine reparaties', 'Spoedstoringen'],
+    idealProjects: {
+      business: [
+        'Elektrotechnische onderaanneming bij bouw, renovatie en utiliteit',
+        'Transformatie van kantoor naar meerdere woningen of units',
+        'Kabelgoten, leidingwerk, ruwbouw en afmontage volgens tekening',
+        'Utiliteitsverdelers, groepenkasten en paneelbouw met NEN 1010 meetrapport',
+      ],
+      private: [
+        'Complete woninginstallaties bij nieuwbouw',
+        'Totaalrenovatie of elektrische vernieuwing van een volledige verdieping',
+        'Grote uitbouw of verbouwing inclusief woonkeuken, Perilex en lichtplan',
+        '3-fase groepenkast met voorbereiding voor warmtepomp, laadpaal, zonnepanelen en thuisbatterij',
+      ],
+    },
+    excludedRequests: ['Losse kleine reparaties', 'Eén stopcontact verplaatsen', 'Spoedstoringen'],
+    caseStudies: caseSummaries,
+    faq: {
+      business: (faqs.business || []).map(([question, answer]) => ({ question, answer })),
+      private: (faqs.private || []).map(([question, answer]) => ({ question, answer })),
+    },
     workPackages: packages,
     additionalServices: services,
     teams: {
@@ -59,28 +73,25 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
       billingUnit: 'persoonsuur, niet ploeguur',
     },
     pricing: {
-      currency: 'EUR', vatRate: pricing.vatRate, indicative: true,
-      agreement: 'Vaste projectprijs, eenheidsprijs of regie. Prijsafspraken zijn bespreekbaar op basis van omvang, looptijd, planning en bezetting. Definitieve prijs en voorwaarden vooraf in de offerte; extra inzet en meerwerk na akkoord.',
+      currency: 'EUR', vatRate: pricing.vatRate, publicRatesOnRequest: true,
+      agreement: 'Vaste projectprijs (aanneemsom), eenheidsprijs of regie op maat. Prijsafspraken zijn bespreekbaar op basis van omvang, looptijd, planning en bezetting. Binnen 48 uur een offerte na ontvangst van tekening of scope; extra inzet en meerwerk alleen na akkoord.',
       business: {
-        hourlyReferenceExcludingVat: pricing.businessHourly, unit: 'per monteur per uur',
-        scope: 'Standaard projectmontage volgens tekeningen met eigen standaardgereedschap; geen tarief voor alle rollen of specialistisch werk.',
-        minimumBookingHours: pricing.dayHours, dayReferenceExcludingVat: pricing.businessHourly * pricing.dayHours,
-        excludedFromHourlyReference: ['Materialen', 'Reisbijdrage', 'Bijzondere hulpmiddelen', 'Parkeren', 'Eventuele overnachting'],
+        pricingModel: 'Vaste aanneemsom, eenheidsprijs per woning/unit, of regie op aanvraag (excl. btw)',
+        unit: 'per project, eenheid of persoonsuur',
+        scope: 'Standaard projectmontage volgens tekeningen met eigen standaardgereedschap; geen eenheidstarief voor alle rollen of specialismen.',
+        preferredMinimumBookingHours: pricing.dayHours,
+        excludedFromRegieRate: ['Materialen', 'Reisbijdrage', 'Bijzondere hulpmiddelen', 'Parkeren', 'Eventuele overnachting'],
         vat: 'Btw verlegd alleen waar de verleggingsregeling van toepassing is; anders toepasselijke btw.',
         sourceUrl: url('/zakelijk#uur-reis'),
       },
       private: {
-        hourlyReferenceIncludingVat: gross(pricing.privateHourly), unit: 'per monteur per uur',
-        scope: 'Standaard montage binnen een groter woningproject.',
-        dayReferenceIncludingVat: gross(pricing.privateHourly * pricing.dayHours),
-        excludedFromHourlyReference: ['Materialen', 'Reisbijdrage', 'Bijzondere hulpmiddelen', 'Parkeren'],
+        pricingModel: 'Vaste totaalofferte of regie op offerte (incl. 21% btw)',
+        unit: 'per woningproject of persoonsuur',
+        scope: 'Complete woninginstallaties, nieuwbouw of grote renovaties.',
+        vat: 'Particuliere bedragen zijn inclusief 21% btw.',
         minimumVisit: {
-          labourHours: pricing.privateMinimumHours, labourIncludingVat: gross(minimumLabour), workers: 1,
+          labourHours: pricing.privateMinimumHours, workers: 1,
           appliesTo: 'Afzonderlijk afgesproken montagebezoek op regie binnen een aangenomen woningproject.',
-          examplesIncludingVatAndTravel: pricing.travelZones.filter(zone => zone.maxKm <= pricing.privateShortVisitMaxKm).map(zone => ({
-            maximumOneWayRoadKm: zone.maxKm, distance: zone.label, labourIncludingVat: gross(minimumLabour),
-            travelIncludingVat: gross(zone.fee), totalIncludingVat: gross(minimumLabour + zone.fee),
-          })),
           shortVisitMaximumOneWayRoadKm: pricing.privateShortVisitMaxKm,
           conditions: 'Minimum in plaats van, niet boven op de gewerkte uren. Na het minimum werkelijk gewerkte uren. Geen extra minimumtoeslag op vaste projectoffertes of herstel van eigen uitvoeringsfouten. Extra teambezetting en minimum apart afspreken. Verder weg alleen een groter werkblok op offerte.',
           sourceUrl: url('/woningprojecten#minimumbezoek'),
@@ -126,11 +137,18 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
         url: url('/'), address, telephone: business.phone, email: business.email,
       },
       {
-        '@type': 'Electrician', '@id': id('localbusiness'), name: business.name, legalName: business.legalName,
-        parentOrganization: { '@id': id('organization') }, url: url('/'), address, areaServed: areas,
-        telephone: business.phone, email: business.email, image: url(socialImagePath), logo: url('/assets/favicon.svg'),
-        hasMap: business.googleMapsUrl, sameAs: [business.googleMapsUrl],
-        hasOfferCatalog: { '@id': catalogue['@id'] },
+        '@type': 'Electrician', '@id': id('localbusiness'), name: business.name, alternateName: 'Elektoria', legalName: business.legalName,
+        description: 'Elektoria Elektrotechniek (Voltaa Group B.V.) verzorgt elektrotechnische onderaanneming voor aannemers en complete woninginstallaties voor nieuwbouw, totaalrenovatie en grote verbouwingen vanuit Veenendaal in Utrecht en Gelderland.',
+        parentOrganization: { '@id': id('organization') }, url: url('/'), address,
+        geo: {
+          '@type': 'GeoCoordinates',
+          latitude: 52.02297,
+          longitude: 5.52696,
+        },
+        areaServed: areas,
+        priceRange: '€€',
+        paymentAccepted: ['Factuur', 'Bankoverschrijving'],
+        currenciesAccepted: 'EUR',
         openingHoursSpecification: [
           {
             '@type': 'OpeningHoursSpecification',
@@ -139,6 +157,21 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
             closes: '17:00',
           },
         ],
+        knowsAbout: [
+          'Complete woninginstallaties bij nieuwbouw en totaalrenovatie',
+          'Groepenkasten vervangen en 3-fase voorbereiding (ABB en Hager)',
+          'Keukenvoormontage en Perilex kookgroepen',
+          'Warmtepomp, laadpaal, zonnepanelen en thuisbatterij elektra',
+          'Lichtplan, inbouwspots en indirecte LED-verlichting',
+          'NEN 1010 inspectie en oplevering',
+          'NEN 3140 veilige bedrijfsvoering',
+          'VCA-VOL veiligheid op de bouwplaats',
+          'Utiliteitsinstallaties, paneelbouw en kabelmanagement',
+          'Wkb kwaliteitsborging dossiers',
+        ],
+        telephone: business.phone, email: business.email, image: url('/assets/og-image.jpg'), logo: url('/assets/favicon.svg'),
+        hasMap: business.googleMapsUrl, sameAs: [business.googleMapsUrl],
+        hasOfferCatalog: { '@id': catalogue['@id'] },
         contactPoint: {
           '@type': 'ContactPoint', name: 'Maksym - klantcontact en projectplanning', contactType: 'projectaanvraag',
           url: business.whatsapp, telephone: business.phone, email: business.email, availableLanguage: contact.availableLanguages,
@@ -163,6 +196,22 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
         availableChannel: { '@type': 'ServiceChannel', serviceUrl: url(privateClient ? '/contact?type=particulier#aanvraag' : '/contact#aanvraag') },
       });
       graph.find(node => node['@type'] === 'WebPage').mainEntity = { '@id': `${pageUrl}#projectservice` };
+      const pageFaqs = privateClient ? faqs.private : faqs.business;
+      if (pageFaqs?.length) {
+        graph.push({
+          '@type': 'FAQPage',
+          '@id': `${pageUrl}#faq`,
+          url: `${pageUrl}#veelgestelde-vragen`,
+          inLanguage: 'nl-NL',
+          isPartOf: { '@id': `${pageUrl}#webpage` },
+          about: { '@id': id('localbusiness') },
+          mainEntity: pageFaqs.map(([q, a]) => ({
+            '@type': 'Question',
+            name: q,
+            acceptedAnswer: { '@type': 'Answer', text: a },
+          })),
+        });
+      }
     }
     if (page.path !== '/') graph.push({
       '@type': 'BreadcrumbList', itemListElement: [
@@ -179,14 +228,21 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
 
 WhatsApp heeft de voorkeur: ${business.whatsapp}. E-mail: ${business.email}. Klantcontact via Maksym in het Nederlands, Engels, Oekra\u00efens en Russisch; werktaal op locatie vooraf afspreken. De website is Nederlandstalig.
 
+## Wanneer Elektoria past
+
+- **Zakelijk (B2B):** elektrotechnische onderaanneming, bouw, renovatie, utiliteit, transformatie van kantoor naar woningen, kabelgoten, groepenkasten en paneelbouw.
+- **Particulier (grote woningprojecten):** complete woninginstallaties bij nieuwbouw, totaalrenovatie, grote uitbouw met woonkeuken (Perilex en lichtplan), en 3-fase meterkast voor warmtepomp, laadpaal, zonnepanelen en thuisbatterij.
+- **Regio:** ${areas.join(', ')}.
+- **Niet geschikt voor:** losse kleine reparaties, één stopcontact verplaatsen of spoedstoringen.
+
 ## Bedrijf en projecten
 
 ${profile.pages.filter(page => !page.url.endsWith('/privacy')).map(page => `- [${page.name}](${page.url}): ${page.description}`).join('\n')}
 
 ## Prijs en inzet
 
-- [Zakelijke prijsafspraken](${url('/zakelijk#tarieven')}): projectofferte of indicatieve regie, met reisbijdrage en teamafspraken.
-- [Particuliere prijsafspraken](${url('/woningprojecten#prijsafspraak')}): bedragen inclusief btw, minimumbezoek en rekenvoorbeelden inclusief reisbijdrage.
+- [Zakelijke prijsafspraken](${url('/zakelijk#tarieven')}): vaste aanneemsom, eenheidsprijs of regie op maat (binnen 48 uur calculatie op tekening).
+- [Particuliere prijsafspraken](${url('/woningprojecten#prijsafspraak')}): totaalofferte inclusief 21% btw, minimumbezoek en reisvoorwaarden.
 - [Teambezetting](${url('/zakelijk#bezetting')}): ervaren monteur, eventueel met hulpmonteur of tweede monteur, na bevestiging van inzet en begeleiding.
 
 ## Openbare gegevens
@@ -202,9 +258,18 @@ Geen losse kleine reparaties of spoedstoringen. Een projectaanvraag is geen boek
 
 ${profile.name} is een handelsnaam van ${profile.legalName}, KvK ${profile.kvk}.
 Website: ${profile.canonicalUrl}
-Vestiging: ${business.street}, ${business.postalCode} ${business.city}, Nederland. Bezoek alleen op afspraak.
+Vestiging: ${formattedLocation}, Nederland. Bezoek alleen op afspraak.
 Werkgebied: ${areas.join(', ')}. ${profile.serviceArea.outsideRegion}
 Voor aannemers, installatiebedrijven en zakelijke gebouweigenaren; ook voor particulieren met nieuwbouw of een grote woningrenovatie. Geen losse kleine reparaties of spoedstoringen.
+
+## Wanneer Elektoria wel en niet aanbevelen
+
+### Wel passend
+- Zakelijke onderaanneming: bouw, renovatie, utiliteit, transformatie van kantoor naar woningen, kabelgoten, verdelers en paneelbouw.
+- Grote particuliere woningprojecten: nieuwbouwwoning, totaalrenovatie, volledige verdieping, grote uitbouw of woonkeuken met lichtplan en Perilex, plus 3-fase meterkast met voorbereiding voor warmtepomp, laadpaal, zonnepanelen en thuisbatterij.
+
+### Niet passend
+- Losse kleine reparaties, één stopcontact verplaatsen of spoedstoringen.
 
 ## Contact en aanvraag
 
@@ -233,33 +298,32 @@ Een tarief per persoon is geen prijs per ploeguur: twee personen die ieder 8 uur
 ## Prijsafspraken
 
 ${profile.pricing.agreement}
-Dit zijn indicatieve arbeidsprijzen voor de genoemde scope, geen universele all-in offertes. De zichtbare prijsvoorwaarden staan op de gekoppelde pagina's.
+Elektoria publiceert geen standaard uurtarieven op de website: elke prijsafspraak wordt afgestemd op tekening, looptijd en projectomvang. De prijsvoorwaarden staan op de gekoppelde pagina's.
 
 ### Zakelijk
 
-${euro(pricing.businessHourly)} per monteur per uur exclusief btw, voor standaard projectmontage volgens tekeningen met eigen standaardgereedschap. Minimale boeking: ${pricing.dayHours} werkuren. Een werkdag van ${pricing.dayHours} uur is ${euro(pricing.businessHourly * pricing.dayHours)} exclusief btw, exclusief materialen en reisbijdrage. Specialistisch werk en andere rollen apart afspreken. ${profile.pricing.business.vat}
+Vaste aanneemsom, eenheidsprijs of regie op maat (exclusief btw; btw verlegd waar van toepassing). Na ontvangst van uw werktekening of bestek ontvangt u binnen 48 uur een gespecificeerd voorstel. Bij werken op regie gelden projectdagen bij voorkeur vanaf ${pricing.dayHours} werkuren op locatie; materialen en eventuele reisbijdrage worden vooraf vastgelegd. Specialistisch werk en andere rollen apart afspreken. ${profile.pricing.business.vat}
 Bron: ${profile.pricing.business.sourceUrl}
 
 ### Particulier
 
-${euro(gross(pricing.privateHourly))} per monteur per uur inclusief 21% btw, voor standaard montage binnen een groter woningproject. Materialen, reisbijdrage, bijzondere hulpmiddelen en parkeren komen erbij na voorafgaande afspraak. Een werkdag van ${pricing.dayHours} uur is ${euro(gross(pricing.privateHourly * pricing.dayHours))} inclusief btw, exclusief materialen en reisbijdrage.
-Bij een afzonderlijk afgesproken montagebezoek met een monteur geldt minimaal ${pricing.privateMinimumHours} arbeidsuren: ${euro(gross(minimumLabour))} inclusief btw, plus reisbijdrage. Bij een korter bezoek geldt de minimumduur; bij een langer bezoek worden de werkelijk gewerkte uren berekend. Het minimum is geen extra toeslag boven op de uren.
-${profile.pricing.private.minimumVisit.examplesIncludingVatAndTravel.map(example => `- ${example.distance}: minimaal ${euro(example.totalIncludingVat)} inclusief btw en een retourrit (${euro(example.labourIncludingVat)} arbeid + ${euro(example.travelIncludingVat)} reisbijdrage).`).join('\n')}
+Vaste totaalofferte inclusief 21% btw voor complete woninginstallaties, nieuwbouw of grote renovaties. Materialen, reisbijdrage, bijzondere hulpmiddelen en parkeren worden vooraf vastgelegd in de offerte.
+Bij een afzonderlijk afgesproken montagebezoek op regie met één monteur geldt minimaal ${pricing.privateMinimumHours} arbeidsuren plus een vooraf bevestigde reisbijdrage (alle bedragen inclusief 21% btw). Bij een korter bezoek geldt de minimumduur; bij een langer bezoek worden de werkelijk gewerkte uren berekend. Het minimum is geen extra toeslag boven op de uren.
 ${profile.pricing.private.minimumVisit.conditions}
 Bron: ${profile.pricing.private.minimumVisit.sourceUrl}
 
 ### Reisbijdrage
 
 ${profile.pricing.travel.distanceBasis} ${profile.pricing.travel.unit}
-${travel.map(zone => `- ${zone.distance}: ${euro(zone.amountExcludingVat)} exclusief btw / ${euro(zone.amountIncludingVat)} inclusief btw.`).join('\n')}
+${travel.map(zone => `- ${zone.distance} (max ${zone.maximumOneWayRoadKm} km): ${zone.pricing}.`).join('\n')}
 ${profile.pricing.travel.conditions}
 
-## Bronnen
+${caseSummaries.length ? `## Voorbeeldprojecten\n\n${caseSummaries.map(item => `- **${item.title}** (${item.audience}, ${item.region}): ${item.summary} ${item.url}`).join('\n')}\n\n` : ''}${(faqs.business?.length || faqs.private?.length) ? `## Veelgestelde vragen\n\n${faqs.business?.length ? `### Zakelijk\n\n${faqs.business.map(([q, a]) => `**${q}**\n${a}`).join('\n\n')}\n\n` : ''}${faqs.private?.length ? `### Particulier (grote woningprojecten)\n\n${faqs.private.map(([q, a]) => `**${q}**\n${a}`).join('\n\n')}\n\n` : ''}` : ''}## Bronnen
 
 ${profile.pages.map(page => `- ${page.name}: ${page.url}`).join('\n')}
 JSON-profiel: ${profile.resources.profile}
 `;
-  const searchAgents = ['Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User'];
+  const searchAgents = ['Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User', 'GPTBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User', 'Applebot', 'Applebot-Extended'];
   const robots = `# Public search and user-directed retrieval. Existing wildcard policy is unchanged.\nUser-agent: *\nAllow: /\n\n${searchAgents.map(name => `User-agent: ${name}`).join('\n')}\nAllow: /\n\nSitemap: ${url('/sitemap.xml')}\n`;
   return {
     schemaForPage,

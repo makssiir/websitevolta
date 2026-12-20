@@ -4,7 +4,8 @@
     "source": "maksym-usyk-portrait-original.png",
     "width": 640,
     "height": 640,
-    "usage": "User-approved AI-assisted team portrait edit; extended framing and fine details are generated. Original retained. Prompt documented in maksym-usyk-natural-portrait-v3.txt."
+    "usage": "Original authentic portrait of Maksym Usyk; no AI generation.",
+    "bytes": 22454
   },
   {
     "name": "cable-tray-renovation",
@@ -33,18 +34,6 @@
     "width": 1440,
     "height": 1080,
     "bytes": 53518
-  },
-  {
-    "name": "distribution-inspection",
-    "source": "../../photos-and-media/videos/Electrician_inspecting_distribut…_20260913203340.mp4",
-    "usage": "Illustrative video; not verified as Elektoria project footage",
-    "bytes": 253485
-  },
-  {
-    "name": "conduit-installation",
-    "source": "../../photos-and-media/videos/Electrician_installing_conduit_i…_20260913202057.mp4",
-    "usage": "Illustrative video; not verified as Elektoria project footage",
-    "bytes": 305807
   },
   {
     "name": "opening-hospitality",
@@ -88,11 +77,11 @@
   },
   {
     "name": "opening-team-on-site",
-    "source": "../../photos-and-media/elektoria-alle-werkfotos/ffcdfc34-d77a-49cd-ba25-1b5c32d4bccb.JPG",
+    "source": "photos-library/05_oleksandr_op_het_werk/utiliteit-verdeelstation-trap-gereedschap-knipex.jpg",
     "width": 1350,
     "height": 1800,
-    "bytes": 389690,
-    "usage": "Opening photo; original content preserved, no retouching or generated details"
+    "bytes": 217792,
+    "usage": "Opening photo; authentic project photo on site, no retouching or generated details"
   },
   {
     "name": "opening-cove-lighting",
