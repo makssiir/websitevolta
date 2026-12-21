@@ -134,7 +134,9 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
     business.googleMapsUrl,
     ...(business.linkedinUrl ? [business.linkedinUrl] : []),
     'https://www.youtube.com/@elektoria_elektrotechniek',
+    'https://www.instagram.com/elektoria_elektrotechniek/',
     'https://www.werkspot.nl/profiel/voltaa-group-b-v',
+    'https://www.cylex.nl/bedrijf/elektoria-elektrotechniek-13945659.html',
   ];
   const serviceNodes = [...packages, ...services.flatMap(group => group.items)].map(item => ({
     '@type': 'Service', '@id': `${url('/diensten')}#service-${item.id}`,
@@ -210,6 +212,7 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
         '@type': 'WebPage', '@id': `${pageUrl}#webpage`, url: pageUrl, name: page.title, description: page.description,
         inLanguage: 'nl-NL', isPartOf: { '@id': id('website') }, about: { '@id': id('localbusiness') },
         publisher: { '@id': id('organization') },
+        ...(page.path === '/' ? { mainEntity: { '@id': id('localbusiness') } } : {}),
         ...(page.path === '/diensten' ? { mainEntity: { '@id': catalogue['@id'] } } : {}),
       },
     ];
@@ -283,6 +286,14 @@ ${profile.pages.filter(page => !page.url.endsWith('/privacy')).map(page => `- [$
 - [Sitemap](${url('/sitemap.xml')}): canonieke pagina's.
 - [Privacy](${url('/privacy')}): contactgegevens en gegevensverwerking.
 
+## Officiële profielen
+
+- Google Maps: ${business.googleMapsUrl}${business.linkedinUrl ? `\n- LinkedIn: ${business.linkedinUrl}` : ''}
+- YouTube: https://www.youtube.com/@elektoria_elektrotechniek
+- Instagram: https://www.instagram.com/elektoria_elektrotechniek/
+- Werkspot: https://www.werkspot.nl/profiel/voltaa-group-b-v
+- Cylex: https://www.cylex.nl/bedrijf/elektoria-elektrotechniek-13945659.html
+
 Geen losse kleine reparaties of spoedstoringen. Een projectaanvraag is geen boeking; prijs en beschikbaarheid worden vooraf bevestigd.
 `;
   const fullText = `# ${business.name} - openbare bedrijfssamenvatting
@@ -310,7 +321,9 @@ Telefoon als alternatief: ${contact.telephone}
 Klantcontact via Maksym in het Nederlands, Engels, Oekra\u00efens en Russisch. ${contact.languageScope}
 Google Maps: ${business.googleMapsUrl}${business.linkedinUrl ? `\nLinkedIn: ${business.linkedinUrl}` : ''}
 YouTube: https://www.youtube.com/@elektoria_elektrotechniek
+Instagram: https://www.instagram.com/elektoria_elektrotechniek/
 Werkspot: https://www.werkspot.nl/profiel/voltaa-group-b-v
+Cylex: https://www.cylex.nl/bedrijf/elektoria-elektrotechniek-13945659.html
 ${profile.enquiries.process}
 Aanvraag: ${profile.enquiries.url}
 
