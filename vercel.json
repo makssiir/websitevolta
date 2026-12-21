@@ -39,6 +39,21 @@
           "value": "public, max-age=3600"
         }
       ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": ".*\\.vercel\\.app"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
     }
   ],
   "redirects": [
@@ -181,6 +196,46 @@
       "source": "/tarieven",
       "destination": "/zakelijk",
       "statusCode": 302
+    },
+    {
+      "source": "/particulier",
+      "destination": "/woningprojecten",
+      "statusCode": 301
+    },
+    {
+      "source": "/werkgebied",
+      "destination": "/diensten",
+      "statusCode": 301
+    },
+    {
+      "source": "/beoordelen",
+      "destination": "/",
+      "statusCode": 302
+    },
+    {
+      "source": "/kennisbank",
+      "destination": "/diensten",
+      "statusCode": 301
+    },
+    {
+      "source": "/kennisbank/:path*",
+      "destination": "/diensten",
+      "statusCode": 301
+    },
+    {
+      "source": "/locaties",
+      "destination": "/diensten",
+      "statusCode": 301
+    },
+    {
+      "source": "/locaties/:path*",
+      "destination": "/diensten",
+      "statusCode": 301
+    },
+    {
+      "source": "/.well-known/llms.txt",
+      "destination": "/llms.txt",
+      "statusCode": 301
     },
     {
       "source": "/diensten/groepenkast-vervangen",

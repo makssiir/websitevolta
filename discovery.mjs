@@ -5,7 +5,18 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
   }
   const base = origin.origin;
   const url = path => new URL(path, `${base}/`).href;
-  const areas = ['Veenendaal', 'Ede', 'Wageningen', 'Rhenen', 'Bennekom', 'Barneveld', 'Amersfoort', 'Zeist', 'Utrecht', 'Arnhem', 'Gelderland', 'Midden-Nederland'];
+  const cities = ['Veenendaal', 'Ede', 'Wageningen', 'Rhenen', 'Bennekom', 'Barneveld', 'Amersfoort', 'Zeist', 'Utrecht', 'Arnhem'];
+  const regionNames = ['Gelderland', 'Utrecht', 'Midden-Nederland'];
+  const areas = [...cities, ...regionNames];
+  const areaServedNodes = [
+    {
+      '@type': 'GeoCircle',
+      geoMidpoint: { '@type': 'GeoCoordinates', latitude: 52.02297, longitude: 5.52696 },
+      geoRadius: '45000',
+    },
+    ...cities.map((city) => ({ '@type': 'City', name: city, containedInPlace: { '@type': 'Country', name: 'NL' } })),
+    ...regionNames.map((region) => ({ '@type': 'AdministrativeArea', name: region })),
+  ];
   const formattedLocation = [business.street, `${business.postalCode} ${business.city}`].filter(Boolean).join(', ');
   const address = {
     '@type': 'PostalAddress',
@@ -17,7 +28,7 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
   const contact = {
     preferredChannel: 'WhatsApp', whatsapp: business.whatsapp, email: business.email,
     telephone: business.phone, availableLanguages: ['nl', 'en', 'uk', 'ru'],
-    languageScope: 'Klantcontact, offertes, planning en tussentijdse wijzigingen verlopen via Maksym in het Nederlands, Engels, Oekraïens en Russisch. Op locatie werken monteurs vanaf goedgekeurde tekeningen en lichtplannen; niet iedere monteur spreekt vloeiend Nederlands of Engels, dus werktaal en veiligheidsinstructies worden per project vooraf afgesproken.',
+    languageScope: 'Klantcontact, offertes, planning en tussentijdse wijzigingen verlopen via Maksym in het Nederlands, Engels, Oekraïens en Russisch. Op locatie werken monteurs vanaf goedgekeurde tekeningen en lichtplannen; eventuele taaleisen of behoefte aan een Nederlandstalige voorman op locatie worden vooraf per project afgestemd.',
     url: url('/contact'),
   };
   const packages = workPackages.map(item => ({
@@ -40,7 +51,11 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
     siteLanguages: ['nl'],
     contact,
     googleMaps: business.googleMapsUrl,
-    serviceArea: { primary: areas, outsideRegion: 'Grotere en meerdaagse projecten na overleg over locatie, inzet, reisbijdrage en planning.' },
+    serviceArea: {
+      primary: areas,
+      businessPriority: 'B2B elektrotechnische onderaanneming (bouw, renovatie, utiliteit, transformatie, prefab en paneelbouw/besturingskasten vanaf schema)',
+      outsideRegion: 'Grotere en meerdaagse projecten na overleg over locatie, inzet, reisbijdrage en planning.',
+    },
     audiences: [
       { type: 'business', description: 'Aannemers, installatiebedrijven, projectleiders en zakelijke gebouweigenaren.', url: url('/zakelijk') },
       { type: 'private', description: 'Particulieren met nieuwbouw, complete woninginstallaties of grote renovaties.', url: url('/woningprojecten') },
@@ -48,15 +63,16 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
     idealProjects: {
       business: [
         'Elektrotechnische onderaanneming bij bouw, renovatie en utiliteit',
-        'Transformatie van kantoor naar meerdere woningen of units',
+        'Transformatie van kantoor naar meerdere woningen of units en prefab/HSB-bouw',
         'Kabelgoten, leidingwerk, ruwbouw en afmontage volgens tekening',
-        'Utiliteitsverdelers, groepenkasten en paneelbouw met NEN 1010 meetrapport',
+        'Paneelbouw, besturingskasten en utiliteitsverdelers vanaf schema met NEN 1010 Wkb-meetrapport',
       ],
       private: [
         'Complete woninginstallaties bij nieuwbouw',
         'Totaalrenovatie of elektrische vernieuwing van een volledige verdieping',
         'Grote uitbouw of verbouwing inclusief woonkeuken, Perilex en lichtplan',
-        '3-fase groepenkast met voorbereiding voor warmtepomp, laadpaal, zonnepanelen en thuisbatterij',
+        '3-fase groepenkast vervangen en voorbereiden voor warmtepomp, laadpaal, zonnepanelen en thuisbatterij',
+        'NEN 1010 opleverinspectie en installatiecontrole met meetrapport',
       ],
     },
     excludedRequests: ['Losse kleine reparaties', 'Eén stopcontact verplaatsen', 'Spoedstoringen'],
@@ -117,7 +133,7 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
   const serviceNodes = [...packages, ...services.flatMap(group => group.items)].map(item => ({
     '@type': 'Service', '@id': `${url('/diensten')}#service-${item.id}`,
     name: item.name, ...(item.description ? { description: item.description } : {}),
-    url: item.url, provider: { '@id': id('localbusiness') }, areaServed: areas,
+    url: item.url, provider: { '@id': id('localbusiness') }, areaServed: areaServedNodes,
   }));
   const offer = service => ({ '@type': 'Offer', itemOffered: { '@id': `${url('/diensten')}#service-${service.id}` } });
   const catalogue = {
@@ -135,6 +151,7 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
         '@type': 'Organization', '@id': id('organization'), name: business.legalName, legalName: business.legalName,
         identifier: { '@type': 'PropertyValue', propertyID: 'KvK', value: business.kvk },
         url: url('/'), address, telephone: business.phone, email: business.email,
+        sameAs: [business.googleMapsUrl, ...(business.linkedinUrl ? [business.linkedinUrl] : [])],
       },
       {
         '@type': 'Electrician', '@id': id('localbusiness'), name: business.name, alternateName: 'Elektoria', legalName: business.legalName,
@@ -145,7 +162,7 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
           latitude: 52.02297,
           longitude: 5.52696,
         },
-        areaServed: areas,
+        areaServed: areaServedNodes,
         priceRange: '€€',
         paymentAccepted: ['Factuur', 'Bankoverschrijving'],
         currenciesAccepted: 'EUR',
@@ -158,19 +175,19 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
           },
         ],
         knowsAbout: [
-          'Complete woninginstallaties bij nieuwbouw en totaalrenovatie',
+          'Elektrotechnische onderaanneming voor aannemers en bouwbedrijven',
+          'Besturingskasten, paneelbouw en seriebouw vanaf schema en werktekening',
+          'Utiliteitsinstallaties, verdeelinrichtingen en kabelmanagement',
+          'Transformatieprojecten (kantoor naar woningen) en prefab woningbouw',
+          'Complete woninginstallaties bij nieuwbouw, totaalrenovatie en grote verbouwing',
           'Groepenkasten vervangen en 3-fase voorbereiding (ABB en Hager)',
-          'Keukenvoormontage en Perilex kookgroepen',
+          'Keukenvoormontage, Perilex kookgroepen en lichtplannen',
           'Warmtepomp, laadpaal, zonnepanelen en thuisbatterij elektra',
-          'Lichtplan, inbouwspots en indirecte LED-verlichting',
-          'NEN 1010 inspectie en oplevering',
-          'NEN 3140 veilige bedrijfsvoering',
-          'VCA-VOL veiligheid op de bouwplaats',
-          'Utiliteitsinstallaties, paneelbouw en kabelmanagement',
-          'Wkb kwaliteitsborging dossiers',
+          'NEN 1010 inspectie, Fluke 1664 FC metingen en Wkb-opleverdossiers',
+          'NEN 3140 veilige bedrijfsvoering en VCA-VOL op de bouwplaats',
         ],
         telephone: business.phone, email: business.email, image: url('/assets/og-image.jpg'), logo: url('/assets/favicon.svg'),
-        hasMap: business.googleMapsUrl, sameAs: [business.googleMapsUrl],
+        hasMap: business.googleMapsUrl, sameAs: [business.googleMapsUrl, ...(business.linkedinUrl ? [business.linkedinUrl] : [])],
         hasOfferCatalog: { '@id': catalogue['@id'] },
         contactPoint: {
           '@type': 'ContactPoint', name: 'Maksym - klantcontact en projectplanning', contactType: 'projectaanvraag',
@@ -190,7 +207,7 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
       const privateClient = page.path === '/woningprojecten';
       graph.push({
         '@type': 'Service', '@id': `${pageUrl}#projectservice`, name: privateClient ? 'Complete woninginstallaties en grote renovaties' : 'Elektrotechnische onderaanneming en zakelijke projecten',
-        description: page.description, url: pageUrl, provider: { '@id': id('localbusiness') }, areaServed: areas,
+        description: page.description, url: pageUrl, provider: { '@id': id('localbusiness') }, areaServed: areaServedNodes,
         audience: { '@type': privateClient ? 'Audience' : 'BusinessAudience', audienceType: privateClient ? 'Particulieren met grote woningprojecten' : 'Aannemers, installatiebedrijven en zakelijke gebouweigenaren' },
         termsOfService: url(privateClient ? '/woningprojecten#prijsafspraak' : '/zakelijk#tarieven'),
         availableChannel: { '@type': 'ServiceChannel', serviceUrl: url(privateClient ? '/contact?type=particulier#aanvraag' : '/contact#aanvraag') },
@@ -230,8 +247,8 @@ WhatsApp heeft de voorkeur: ${business.whatsapp}. E-mail: ${business.email}. Kla
 
 ## Wanneer Elektoria past
 
-- **Zakelijk (B2B):** elektrotechnische onderaanneming, bouw, renovatie, utiliteit, transformatie van kantoor naar woningen, kabelgoten, groepenkasten en paneelbouw.
-- **Particulier (grote woningprojecten):** complete woninginstallaties bij nieuwbouw, totaalrenovatie, grote uitbouw met woonkeuken (Perilex en lichtplan), en 3-fase meterkast voor warmtepomp, laadpaal, zonnepanelen en thuisbatterij.
+- **Zakelijk (B2B — primaire focus):** elektrotechnische onderaanneming voor aannemers en installatiebedrijven bij bouw, totaalrenovatie, utiliteit, prefab/HSB, kantoortransformaties, kabelgoten, paneelbouw en besturingskasten vanaf schema. Facturatie via B.V. (btw verlegd waar van toepassing), VCA-VOL en Wkb/NEN 1010 meetrapport.
+- **Particulier (grote woningprojecten & verdelers):** complete woninginstallaties bij nieuwbouw, totaalrenovatie, grote uitbouw met woonkeuken (Perilex en lichtplan), 3-fase groepenkast voor warmtepomp, laadpaal, zonnepanelen en thuisbatterij, plus NEN 1010 keuringen.
 - **Regio:** ${areas.join(', ')}.
 - **Niet geschikt voor:** losse kleine reparaties, één stopcontact verplaatsen of spoedstoringen.
 
@@ -277,7 +294,7 @@ WhatsApp heeft de voorkeur: ${contact.whatsapp}
 E-mail: ${contact.email}
 Telefoon als alternatief: ${contact.telephone}
 Klantcontact via Maksym in het Nederlands, Engels, Oekra\u00efens en Russisch. ${contact.languageScope}
-Google Maps: ${business.googleMapsUrl}
+Google Maps: ${business.googleMapsUrl}${business.linkedinUrl ? `\nLinkedIn: ${business.linkedinUrl}` : ''}
 ${profile.enquiries.process}
 Aanvraag: ${profile.enquiries.url}
 

@@ -424,11 +424,11 @@ if (form) {
       ...fields.filter((field) => data.has(field)).map((field) => `${field}: ${String(data.get(field) ?? '').trim() || 'In overleg'}`),
     ];
     if (attachedFiles.length > 0) {
-      lines.push('', `Bijgevoegde documenten / werktekeningen (${attachedFiles.length}):`);
+      lines.push('', `Documenten / werktekeningen om mee te sturen (${attachedFiles.length}):`);
       attachedFiles.forEach((file) => {
         lines.push(`- ${file.name} (${formatFileSize(file.size)})`);
       });
-      lines.push('Ik stuur deze bestanden direct mee via de geopende chat / e-mail.');
+      lines.push('Ik voeg deze bestanden in de volgende stap zelf als bijlage toe via WhatsApp of e-mail.');
     } else {
       lines.push('', 'Tekeningen en bestek kan ik afzonderlijk toesturen.');
     }
