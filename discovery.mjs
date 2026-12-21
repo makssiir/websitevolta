@@ -130,6 +130,12 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
   };
 
   const id = name => `${base}/#${name}`;
+  const verifiedProfiles = [
+    business.googleMapsUrl,
+    ...(business.linkedinUrl ? [business.linkedinUrl] : []),
+    'https://www.youtube.com/@elektoria_elektrotechniek',
+    'https://www.werkspot.nl/profiel/voltaa-group-b-v',
+  ];
   const serviceNodes = [...packages, ...services.flatMap(group => group.items)].map(item => ({
     '@type': 'Service', '@id': `${url('/diensten')}#service-${item.id}`,
     name: item.name, ...(item.description ? { description: item.description } : {}),
@@ -148,13 +154,15 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
     const pageUrl = url(page.path);
     const graph = [
       {
-        '@type': 'Organization', '@id': id('organization'), name: business.legalName, legalName: business.legalName,
+        '@type': 'Organization', '@id': id('organization'), name: business.legalName,
+        alternateName: ['Elektoria', 'Elektoria Elektrotechniek', 'Voltaa'], legalName: business.legalName,
         identifier: { '@type': 'PropertyValue', propertyID: 'KvK', value: business.kvk },
         url: url('/'), address, telephone: business.phone, email: business.email,
-        sameAs: [business.googleMapsUrl, ...(business.linkedinUrl ? [business.linkedinUrl] : [])],
+        sameAs: verifiedProfiles,
       },
       {
-        '@type': 'Electrician', '@id': id('localbusiness'), name: business.name, alternateName: 'Elektoria', legalName: business.legalName,
+        '@type': 'Electrician', '@id': id('localbusiness'), name: business.name,
+        alternateName: ['Elektoria', 'Voltaa Group B.V.', 'Voltaa Elektrotechniek'], legalName: business.legalName,
         description: 'Elektoria Elektrotechniek (Voltaa Group B.V.) verzorgt elektrotechnische onderaanneming voor aannemers en complete woninginstallaties voor nieuwbouw, totaalrenovatie en grote verbouwingen vanuit Veenendaal in Utrecht en Gelderland.',
         parentOrganization: { '@id': id('organization') }, url: url('/'), address,
         geo: {
@@ -187,14 +195,17 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
           'NEN 3140 veilige bedrijfsvoering en VCA-VOL op de bouwplaats',
         ],
         telephone: business.phone, email: business.email, image: url('/assets/og-image.jpg'), logo: url('/assets/favicon.svg'),
-        hasMap: business.googleMapsUrl, sameAs: [business.googleMapsUrl, ...(business.linkedinUrl ? [business.linkedinUrl] : [])],
+        hasMap: business.googleMapsUrl, sameAs: verifiedProfiles,
         hasOfferCatalog: { '@id': catalogue['@id'] },
         contactPoint: {
           '@type': 'ContactPoint', name: 'Maksym - klantcontact en projectplanning', contactType: 'projectaanvraag',
           url: business.whatsapp, telephone: business.phone, email: business.email, availableLanguage: contact.availableLanguages,
         },
       },
-      { '@type': 'WebSite', '@id': id('website'), url: url('/'), name: business.name, inLanguage: 'nl-NL', publisher: { '@id': id('organization') } },
+      {
+        '@type': 'WebSite', '@id': id('website'), url: url('/'), name: business.name,
+        alternateName: ['Elektoria', 'Voltaa Group B.V.'], inLanguage: 'nl-NL', publisher: { '@id': id('organization') },
+      },
       {
         '@type': 'WebPage', '@id': `${pageUrl}#webpage`, url: pageUrl, name: page.title, description: page.description,
         inLanguage: 'nl-NL', isPartOf: { '@id': id('website') }, about: { '@id': id('localbusiness') },
@@ -207,6 +218,9 @@ export function createDiscovery({ business, pricing, pages, workPackages, servic
       const privateClient = page.path === '/woningprojecten';
       graph.push({
         '@type': 'Service', '@id': `${pageUrl}#projectservice`, name: privateClient ? 'Complete woninginstallaties en grote renovaties' : 'Elektrotechnische onderaanneming en zakelijke projecten',
+        serviceType: privateClient
+          ? ['Complete woninginstallatie nieuwbouw', 'Grote woningrenovatie en uitbouw elektra', '3-fase groepenkast (ABB en Hager)', 'Keukenvoormontage en Perilex kookgroep', 'Laadpaal, warmtepomp en thuisbatterij voorbereiding']
+          : ['Elektrotechnische onderaanneming', 'Utiliteit en bedrijfspanden', 'Paneelbouw en besturingskasten vanaf schema', 'Transformatieprojecten en prefab woningbouw', 'NEN 1010 metingen en Wkb-opleverdossiers'],
         description: page.description, url: pageUrl, provider: { '@id': id('localbusiness') }, areaServed: areaServedNodes,
         audience: { '@type': privateClient ? 'Audience' : 'BusinessAudience', audienceType: privateClient ? 'Particulieren met grote woningprojecten' : 'Aannemers, installatiebedrijven en zakelijke gebouweigenaren' },
         termsOfService: url(privateClient ? '/woningprojecten#prijsafspraak' : '/zakelijk#tarieven'),
@@ -295,6 +309,8 @@ E-mail: ${contact.email}
 Telefoon als alternatief: ${contact.telephone}
 Klantcontact via Maksym in het Nederlands, Engels, Oekra\u00efens en Russisch. ${contact.languageScope}
 Google Maps: ${business.googleMapsUrl}${business.linkedinUrl ? `\nLinkedIn: ${business.linkedinUrl}` : ''}
+YouTube: https://www.youtube.com/@elektoria_elektrotechniek
+Werkspot: https://www.werkspot.nl/profiel/voltaa-group-b-v
 ${profile.enquiries.process}
 Aanvraag: ${profile.enquiries.url}
 
@@ -340,11 +356,18 @@ ${caseSummaries.length ? `## Voorbeeldprojecten\n\n${caseSummaries.map(item => `
 ${profile.pages.map(page => `- ${page.name}: ${page.url}`).join('\n')}
 JSON-profiel: ${profile.resources.profile}
 `;
+  const indexNowKey = 'e4a9c2b17f6340d89e12a7b5c3f80419';
   const searchAgents = ['Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User', 'GPTBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User', 'Applebot', 'Applebot-Extended'];
   const robots = `# Public search and user-directed retrieval. Existing wildcard policy is unchanged.\nUser-agent: *\nAllow: /\n\n${searchAgents.map(name => `User-agent: ${name}`).join('\n')}\nAllow: /\n\nSitemap: ${url('/sitemap.xml')}\n`;
   return {
     schemaForPage,
     headLinks: '<link rel="describedby" type="application/json" href="/company.json" title="Openbare bedrijfsgegevens"><link rel="describedby" type="text/plain" href="/llms.txt" title="Website-overzicht"><link rel="describedby" type="text/plain" href="/llms-full.txt" title="Bedrijfssamenvatting">',
-    resources: { 'robots.txt': robots, 'llms.txt': guide, 'llms-full.txt': fullText, 'company.json': `${JSON.stringify(profile, null, 2)}\n` },
+    resources: {
+      'robots.txt': robots,
+      'llms.txt': guide,
+      'llms-full.txt': fullText,
+      'company.json': `${JSON.stringify(profile, null, 2)}\n`,
+      [`${indexNowKey}.txt`]: `${indexNowKey}\n`,
+    },
   };
 }
